@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel de Streaming - Será que o mar está pra peixe?</title>
+    <style>
+        :root {
+            --bg-color: #1a1a24;
+            --panel-bg: #252538;
+            --accent-color: #4a90e2;
+            --text-color: #f5f5f5;
+            --chroma-green: #00ff00; /* Cor para o recorte no OBS */
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: auto 1fr 1fr;
+            height: 100vh;
+            padding: 15px;
+            gap: 15px;
+            overflow: hidden;
+        }
+
+        header {
+            grid-column: span 2;
+            background: var(--panel-bg);
+            padding: 10px 20px;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 3px solid var(--accent-color);
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border-radius: 8px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+        }
+
+        /* Área Editável da Ficha do Jogador */
+        .status-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+        }
+
+        .status-box {
+            background: rgba(0,0,0,0.2);
+            padding: 8px;
+            border-radius: 4px;
+        }
+
+        .status-box label {
+            font-size: 0.8rem;
+            color: #aaa;
+            display: block;
+        }
+
+        .status-box input, .status-box select {
+            background: transparent;
+            border: none;
+            color: white;
+            font-size: 1.1rem;
+            width: 100%;
+            font-weight: bold;
+            outline: none;
+        }
+
+        .status-box input:focus {
+            border-bottom: 1px solid var(--accent-color);
+        }
+
+        /* Botões e Controles de Dados */
+        button {
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            padding: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #357abd;
+        }
+
+        .dice-container {
+            display: flex;
+            gap: 10px;
+            align-items: center;
+            margin-top: 5px;
+        }
+
+        .die {
+            background: white;
+            color: black;
+            width: 40px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.4rem;
+            font-weight: bold;
+            border-radius: 6px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+
+        /* Log de Pesca */
+        #pesca-log {
+            list-style: none;
+            font-size: 0.9rem;
+            max-height: 150px;
+            overflow-y: auto;
+            background: rgba(0,0,0,0.15);
+            padding: 10px;
+            border-radius: 4px;
+        }
+
+        #pesca-log li {
+            padding: 3px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        /* Placeholder de Câmera com Chroma Key */
+        .camera-placeholder {
+            background-color: var(--chroma-green);
+            border: 4px dashed #ffffff;
+            border-radius: 8px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            color: #000;
+            font-weight: bold;
+            text-shadow: 0 0 5px white;
+        }
+
+        .camera-placeholder::before {
+            content: "🎥 ESPAÇO DA CÂMERA (CHROMA KEY)";
+            font-size: 1.2rem;
+            text-align: center;
+        }
+
+        .camera-placeholder::after {
+            content: "Aplique o filtro de Chroma Key no OBS para me deixar transparente";
+            font-size: 0.8rem;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h2>Será que o mar está pra peixe?</h2>
+        <div>
+            <span>Dia: <input type="number" id="game-day" value="1" min="1" max="7" style="width:40px; background:transparent; border:none; color:white; font-weight:bold; font-size:1.1rem;"> / 7</span>
+        </div>
+    </header>
+
+    <div class="panel">
+        <h3>Ficha do Pescador (Editável)</h3>
+        <div class="status-grid">
+            <div class="status-box">
+                <label>Nome do Pescador</label>
+                <input type="text" value="Pescador de Ilusões">
+            </div>
+            <div class="status-box">
+                <label>Moedas (Ouro)</label>
+                <input type="number" id="moedas" value="0">
+            </div>
+            <div class="status-box">
+                <label>Hab. de Pesca (Dados)</label>
+                <input type="number" id="hab-pesca" value="2" min="1" max="6">
+            </div>
+            <div class="status-box">
+                <label>Equipamento (Vara)</label>
+                <select id="vara-tipo">
+                    <option value="ruim">Vara Ruim (-1 maior dado)</option>
+                    <option value="comum">Vara Comum (Sem mod.)</option>
+                    <option value="boa">Vara Boa</option>
+                    <option value="excelente">Vara Excelente</option>
+                    <option value="lendaria">Vara Lendária</option>
+                </select>
+            </div>
+            <div class="status-box">
+                <label>Isca Atual</label>
+                <select id="isca-tipo">
+                    <option value="nenhuma">Nenhuma</option>
+                    <option value="comum">Comum (+1 Dado)</option>
+                    <option value="viva">Viva (+1 Sucesso se houver sucesso)</option>
+                    <option value="artificial">Artificial (Re-rola 1 dado)</option>
+                </select>
+            </div>
+            <div class="status-box">
+                <label>Período do Dia</label>
+                <select id="periodo">
+                    <option value="Manhã">Manhã</option>
+                    <option value="Tarde">Tarde</option>
+                    <option value="Noite">Noite</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel">
+        <h3>Mecânicas de Pesca</h3>
+        
+        <div>
+            <label>Clima do Dia: </label>
+            <button onclick="rolarClima()">Rolar Clima (1d6)</button>
+            <span id="clima-atual" style="font-weight: bold; margin-left: 10px;">Não definido</span>
+        </div>
+
+        <hr style="opacity: 0.1; margin: 10px 0;">
+
+        <div class="status-grid">
+            <div class="status-box">
+                <label>Escolha o Ambiente</label>
+                <select id="ambiente">
+                    <option value="mar">Mar (Dificuldade: 6)</option>
+                    <option value="rio">Rio (Dificuldade: 5-6)</option>
+                    <option value="lago">Lago (Dificuldade: 4-6)</option>
+                </select>
+            </div>
+            <div class="status-box" style="display:flex; align-items:flex-end;">
+                <button onclick="pescar()" style="width: 100%;">🎣 LANÇAR VARA!</button>
+            </div>
+        </div>
+
+        <div class="dice-container">
+            <span id="dados-rolados" style="display:flex; gap:5px;"></span>
+            <span id="resultado-sucessos" style="font-weight:bold; color: #ffcd00;"></span>
+        </div>
+
+        <h4>Registro de Capturas:</h4>
+        <ul id="pesca-log">
+            <li>O dia está calmo... prepare suas iscas.</li>
+        </ul>
+    </div>
+
+    <div class="panel">
+        <h3>Tabela de Referência Rápida</h3>
+        <p style="font-size: 0.85rem; color: #aaa;">Sucessos base por local:</p>
+        <table style="width:100%; font-size:0.85rem; border-collapse: collapse; text-align: left;">
+            <thead>
+                <tr style="border-bottom: 1px solid #555;">
+                    <th style="padding: 5px;">Ambiente</th>
+                    <th>Sucesso Nativo</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td style="padding: 5px;">🌊 Mar</td>
+                    <td>Apenas dados 6</td>
+                </tr>
+                <tr>
+                    <td style="padding: 5px;">🏞️ Rio</td>
+                    <td>Dados 5 e 6</td>
+                </tr>
+                <tr>
+                    <td style="padding: 5px;">🪵 Lago</td>
+                    <td>Dados 4, 5 e 6</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="camera-placeholder"></div>
+
+    <script>
+        const climas = ["Ensolarado (Sem mod.)", "Chuvoso (-1 Dado)", "Nublado (-1 no maior dado)", "Vento Forte (-1 Sucesso)", "Tempestade (Apenas 6 é sucesso)", "Frio Extremo (Máx 3 sucessos)"];
+        let climaRolado = 0;
+
+        function rolarClima() {
+            climaRolado = Math.floor(Math.random() * 6) + 1;
+            document.getElementById('clima-atual').innerText = climas[climaRolado - 1];
+        }
+
+        function pescar() {
+            let habilidade = parseInt(document.getElementById('hab-pesca').value);
+            const ambiente = document.getElementById('ambiente').value;
+            const vara = document.getElementById('vara-tipo').value;
+            const isca = document.getElementById('isca-tipo').value;
+            const periodo = document.getElementById('periodo').value;
+
+            // Modificador de Isca Comum (+1 dado)
+            if (isca === 'comum') habilidade += 1;
+            // Modificador de Clima Chuvoso (-1 dado)
+            if (climaRolado === 2) habilidade = Math.max(1, habilidade - 1);
+
+            // Rolar dados
+            let dados = [];
+            for (let i = 0; i < habilidade; i++) {
+                dados.push(Math.floor(Math.random() * 6) + 1);
+            }
+
+            // Aplicar modificador de Vara Ruim (-1 no maior dado)
+            if (vara === 'ruim' && dados.length > 0) {
+                dados.sort((a, b) => b - a);
+                dados[0] = Math.max(1, dados[0] - 1);
+            }
+
+            // Mostrar dados na tela
+            const container = document.getElementById('dados-rolados');
+            container.innerHTML = '';
+            dados.forEach(d => {
+                let div = document.createElement('div');
+                div.className = 'die';
+                div.innerText = d;
+                container.appendChild(div);
+            });
+
+            // Calcular Sucessos
+            let sucessos = 0;
+            dados.forEach(d => {
+                if (climaRolado === 5) { // Tempestade: apenas 6
+                    if (d === 6) sucessos++;
+                } else {
+                    if (ambiente === 'mar') {
+                        if (d === 6 || ((vara === 'boa' || vara === 'excelente' || vara === 'lendaria') && d === 5)) sucessos++;
+                    } else if (ambiente === 'rio') {
+                        if (d >= 5) sucessos++;
+                    } else if (ambiente === 'lago') {
+                        if (d >= 4) sucessos++;
+                    }
+                }
+            });
+
+            // Modificador de Isca Viva
+            if (isca === 'viva' && sucessos > 0) sucessos += 1;
+            // Modificador de Clima Vento Forte
+            if (climaRolado === 4) sucessos = Math.max(0, sucessos - 1);
+            // Modificador de Clima Frio Extremo
+            if (climaRolado === 6) sucessos = Math.min(3, sucessos);
+
+            document.getElementById('resultado-sucessos').innerText = `${sucessos} Sucesso(s)`;
+
+            // Sistema Simples de Log para a Live
+            const log = document.getElementById('pesca-log');
+            let novoItem = document.createElement('li');
+            
+            if (sucessos === 0) {
+                novoItem.innerText = `[${periodo}] No ${ambiente}, nenhum peixe mordeu fisgada...`;
+            } else {
+                novoItem.innerText = `[${periodo}] No ${ambiente}, pegou um peixe com Nível de Sucesso ${sucessos}!`;
+            }
+            log.insertBefore(novoItem, log.firstChild);
+        }
+    </script>
+</body>
+</html>
